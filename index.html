@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lista de Tarefas | NeoBrutalist</title>
+    <meta name="description" content="Sua lista de tarefas com atitude. Design brutalista e moderno.">
+    
+    <!-- Typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Bricolage Grotesque', 'sans-serif'],
+                    },
+                    colors: {
+                        base: '#E5E5E5',
+                        dark: '#0A0A0A',
+                        primary: '#FF3366',
+                        secondary: '#00E5FF',
+                        accent: '#FFD700',
+                        trabalho: '#4D96FF',
+                        pessoal: '#FF6B6B',
+                        estudos: '#FFD93D',
+                        alta: '#FF3333',
+                        media: '#FF9F1C',
+                        baixa: '#2EC4B6'
+                    },
+                    boxShadow: {
+                        'brutal': '6px 6px 0px 0px rgba(10, 10, 10, 1)',
+                        'brutal-sm': '3px 3px 0px 0px rgba(10, 10, 10, 1)',
+                        'brutal-hover': '2px 2px 0px 0px rgba(10, 10, 10, 1)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- React & Babel -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- Supabase -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <style>
+        body {
+            background-color: #FAFAFA;
+            color: #0A0A0A;
+            background-image: 
+                radial-gradient(#0A0A0A 1px, transparent 1px),
+                radial-gradient(#0A0A0A 1px, transparent 1px);
+            background-position: 0 0, 15px 15px;
+            background-size: 30px 30px;
+            background-attachment: fixed;
+        }
+        
+        .brutal-border {
+            border: 3px solid #0A0A0A;
+        }
+        
+        .brutal-shadow-transition {
+            transition: all 0.15s ease-in-out;
+        }
+        
+        .brutal-shadow-transition:active {
+            transform: translate(4px, 4px) !important;
+            box-shadow: 2px 2px 0px 0px #0A0A0A !important;
+        }
+        
+        .brutal-shadow-transition:hover:not(:active) {
+            transform: translate(-2px, -2px);
+            box-shadow: 8px 8px 0px 0px #0A0A0A;
+        }
+
+        /* Custom Checkbox */
+        .cb-container {
+            display: inline-block;
+            position: relative;
+            cursor: pointer;
+        }
+        
+        .cb-input {
+            appearance: none;
+            width: 32px;
+            height: 32px;
+            border: 3px solid #0A0A0A;
+            background-color: white;
+            cursor: pointer;
+            box-shadow: 3px 3px 0px 0px #0A0A0A;
+            transition: all 0.1s;
+            position: relative;
+        }
+
+        .cb-input:hover {
+            background-color: #F0F0F0;
+        }
+        
+        .cb-input:checked {
+            background-color: #00E5FF;
+            box-shadow: 2px 2px 0px 0px #0A0A0A;
+            transform: translate(1px, 1px);
+        }
+        
+        .cb-input:checked::after {
+            content: '';
+            position: absolute;
+            left: 9px;
+            top: 2px;
+            width: 8px;
+            height: 16px;
+            border: solid #0A0A0A;
+            border-width: 0 4px 4px 0;
+            transform: rotate(45deg);
+        }
+
+        .task-completed {
+            opacity: 0.5;
+            text-decoration: line-through;
+            text-decoration-thickness: 4px;
+            text-decoration-color: #0A0A0A;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 10px; }
+        ::-webkit-scrollbar-track { background: #E5E5E5; border-left: 3px solid #0A0A0A; }
+        ::-webkit-scrollbar-thumb { background: #FF3366; border: 3px solid #0A0A0A; }
+        ::-webkit-scrollbar-thumb:hover { background: #FF1A53; }
+        
+        .tab-btn.active {
+            background-color: #0A0A0A;
+            color: #FFF;
+        }
+    </style>
+</head>
+<body class="min-h-screen font-sans selection:bg-secondary selection:text-dark">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+
+        // Constants
+        const CATEGORIAS = {
+            TRABALHO: { label: 'TRABALHO', color: 'bg-trabalho text-white' },
+            PESSOAL: { label: 'PESSOAL', color: 'bg-pessoal text-white' },
+            ESTUDOS: { label: 'ESTUDOS', color: 'bg-estudos text-white' },
+        };
+
+        const PRIORIDADES = {
+            ALTA: { label: 'ALTA', color: 'bg-alta text-white' },
+            MEDIA: { label: 'MÉDIA', color: 'bg-media text-dark' },
+            BAIXA: { label: 'BAIXA', color: 'bg-baixa text-dark' },
+        };
+
+        // Icon component wrapper for Lucide generic use
+        const Icon = ({ name, size = 24, className = "" }) => {
+            const iconRef = React.useRef(null);
+            useEffect(() => {
+                if (iconRef.current) {
+                    iconRef.current.innerHTML = '';
+                    const i = document.createElement('i');
+                    i.setAttribute('data-lucide', name);
+                    iconRef.current.appendChild(i);
+                    lucide.createIcons({ nodes: [i] });
+                }
+            }, [name]);
+            return <span ref={iconRef} className={className} style={{ width: size, height: size, display: 'inline-flex' }}></span>;
+        };
+
+        // Supabase Configuration
+        const SUPABASE_URL = 'https://kzmfwbblzafyygeigckp.supabase.co';
+        const SUPABASE_ANON_KEY = 'sb_publishable_nH2RyrsD6s2aQMaK8Cm7wg_0v0f-PGU';
+        const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        // Database Abstraction
+        const db = {
+            getTasks: async () => {
+                const { data, error } = await supabaseClient
+                    .from('tasks')
+                    .select('*')
+                    .order('createdAt', { ascending: false });
+                if (error) {
+                    console.error('Erro ao buscar tarefas:', error);
+                    return [];
+                }
+                return data;
+            },
+            saveTask: async (task) => {
+                const { data, error } = await supabaseClient
+                    .from('tasks')
+                    .insert([task])
+                    .select();
+                if (error) throw error;
+                return data[0];
+            },
+            updateTask: async (id, updates) => {
+                const { error } = await supabaseClient
+                    .from('tasks')
+                    .update(updates)
+                    .eq('id', id);
+                if (error) throw error;
+            },
+            deleteTask: async (id) => {
+                const { error } = await supabaseClient
+                    .from('tasks')
+                    .delete()
+                    .eq('id', id);
+                if (error) throw error;
+            }
+        };
+
+        const CalendarView = ({ tasks }) => {
+            const [currentDate, setCurrentDate] = useState(new Date());
+            
+            const nextMonth = () => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1));
+            const prevMonth = () => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1));
+            
+            const daysInMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate();
+            const startDay = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1).getDay();
+            
+            const monthNames = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+            const dayNames = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+            
+            const getTasksForDay = (day) => {
+                const dateStr = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                return tasks.filter(t => t.date === dateStr && !t.completed);
+            };
+
+            return (
+                <div className="bg-white brutal-border p-4 md:p-8 shadow-brutal flex flex-col gap-6">
+                    <div className="flex justify-between items-center bg-base brutal-border p-4 shadow-brutal-sm">
+                        <button onClick={prevMonth} className="p-2 brutal-border bg-white hover:bg-dark hover:text-white transition-colors">
+                            <Icon name="chevron-left" size={24} />
+                        </button>
+                        <h2 className="text-2xl font-black uppercase text-center w-full">
+                            {monthNames[currentDate.getMonth()]} {currentDate.getFullYear()}
+                        </h2>
+                        <button onClick={nextMonth} className="p-2 brutal-border bg-white hover:bg-dark hover:text-white transition-colors">
+                            <Icon name="chevron-right" size={24} />
+                        </button>
+                    </div>
+                    
+                    <div className="grid grid-cols-7 gap-1 md:gap-2">
+                        {dayNames.map(day => (
+                            <div key={day} className="bg-dark text-white font-bold uppercase py-2 text-center brutal-border text-xs md:text-base">
+                                {day}
+                            </div>
+                        ))}
+                        
+                        {Array.from({ length: startDay }).map((_, i) => (
+                            <div key={`empty-${i}`} className="bg-base/50 brutal-border min-h-[80px] md:min-h-[100px] border-dashed"></div>
+                        ))}
+                        
+                        {Array.from({ length: daysInMonth }).map((_, i) => {
+                            const day = i + 1;
+                            const dayTasks = getTasksForDay(day);
+                            const isToday = day === new Date().getDate() && currentDate.getMonth() === new Date().getMonth() && currentDate.getFullYear() === new Date().getFullYear();
+                            
+                            return (
+                                <div key={day} className={`brutal-border p-1 md:p-2 min-h-[80px] md:min-h-[100px] flex flex-col gap-1 transition-colors hover:bg-gray-50
+                                    ${isToday ? 'bg-secondary/20 !border-secondary shadow-[inset_0_0_0_2px_#00E5FF]' : 'bg-white'}`}>
+                                    <span className={`font-black text-xs md:text-lg pl-1 ${isToday ? 'text-dark' : 'text-dark'}`}>{day}</span>
+                                    <div className="flex flex-col gap-1 overflow-y-auto max-h-[60px] custom-scrollbar">
+                                        {dayTasks.map(t => (
+                                            <div key={t.id} className={`text-[9px] md:text-xs font-bold uppercase truncate px-1 border-b-[3px] border-dark ${CATEGORIAS[t.category]?.color || 'bg-gray-500 text-white'}`} title={t.title}>
+                                                {t.title}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                    <style>
+                        {`.custom-scrollbar::-webkit-scrollbar { width: 3px; }
+                          .custom-scrollbar::-webkit-scrollbar-thumb { background: #0A0A0A; }`}
+                    </style>
+                </div>
+            );
+        };
+
+        const App = () => {
+            const [session, setSession] = useState(null);
+            const [tasks, setTasks] = useState([]);
+            const [currentTab, setCurrentTab] = useState('Tarefas');
+            const [filter, setFilter] = useState('Todas');
+            const [loading, setLoading] = useState(true);
+            
+            // Auth State
+            const [isAuthMode, setIsAuthMode] = useState(true);
+            const [authData, setAuthData] = useState({ email: '', password: '' });
+
+            useEffect(() => {
+                supabaseClient.auth.getSession().then(({ data: { session } }) => {
+                    setSession(session);
+                    setLoading(false);
+                });
+
+                const { data: { subscription } } = supabaseClient.auth.onAuthStateChange((_event, session) => {
+                    setSession(session);
+                    if (session) loadTasks();
+                });
+
+                return () => subscription.unsubscribe();
+            }, []);
+
+            useEffect(() => {
+                if (session) loadTasks();
+            }, [session]);
+
+            const loadTasks = async () => {
+                const data = await db.getTasks();
+                setTasks(data);
+            };
+
+            const handleAuth = async (e) => {
+                e.preventDefault();
+                setLoading(true);
+                try {
+                    const { error } = isAuthMode 
+                        ? await supabaseClient.auth.signInWithPassword(authData)
+                        : await supabaseClient.auth.signUp(authData);
+                    
+                    if (error) throw error;
+                    if (!isAuthMode) alert('Cadastro realizado com sucesso! Verifique seu email caso necessário.');
+                } catch (error) {
+                    alert('Erro: ' + error.message);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const handleLogout = async () => {
+                await supabaseClient.auth.signOut();
+                setTasks([]);
+            };
+
+            // Form State
+            const [isFormOpen, setIsFormOpen] = useState(false);
+            const [editId, setEditId] = useState(null);
+            const [formData, setFormData] = useState({ title: '', category: 'TRABALHO', priority: 'MEDIA', date: '' });
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                if (!formData.title.trim()) return;
+
+                try {
+                    if (editId) {
+                        await db.updateTask(editId, formData);
+                    } else {
+                        await db.saveTask({ ...formData, user_id: session.user.id });
+                    }
+                    loadTasks();
+                    setIsFormOpen(false);
+                    setFormData({ title: '', category: 'TRABALHO', priority: 'MEDIA', date: '' });
+                    setEditId(null);
+                } catch (error) {
+                    alert('Erro ao salvar: ' + error.message);
+                }
+            };
+
+            const toggleTask = async (id, currentStatus) => {
+                try {
+                    await db.updateTask(id, { completed: !currentStatus });
+                    loadTasks();
+                } catch (error) {
+                    alert('Erro: ' + error.message);
+                }
+            };
+
+            const deleteTask = async (id) => {
+                if (!confirm('Excluir tarefa?')) return;
+                try {
+                    await db.deleteTask(id);
+                    loadTasks();
+                } catch (error) {
+                    alert('Erro: ' + error.message);
+                }
+            };
+
+            const editTask = (task) => {
+                setFormData({ title: task.title, category: task.category, priority: task.priority, date: task.date || '' });
+                setEditId(task.id);
+                setIsFormOpen(true);
+            };
+
+            const filteredTasks = useMemo(() => {
+                if (filter === 'Pendentes') return tasks.filter(t => !t.completed);
+                if (filter === 'Concluídas') return tasks.filter(t => t.completed);
+                return tasks;
+            }, [tasks, filter]);
+
+            if (loading) return (
+                <div className="min-h-screen flex items-center justify-center">
+                    <div className="w-16 h-16 border-8 border-dark border-t-primary animate-spin brutal-border shadow-brutal"></div>
+                </div>
+            );
+
+            if (!session) return (
+                <div className="min-h-screen flex items-center justify-center p-4">
+                    <div className="w-full max-w-md bg-white brutal-border shadow-brutal p-8">
+                        <div className="flex items-center gap-3 bg-accent px-4 py-2 brutal-border mb-8 justify-center">
+                            <Icon name="zap" size={28} />
+                            <h1 className="text-2xl font-bold uppercase tracking-tight">NeoTASKS</h1>
+                        </div>
+                        <h2 className="text-3xl font-black uppercase mb-6 text-center">{isAuthMode ? 'Login' : 'Cadastro'}</h2>
+                        <form onSubmit={handleAuth} className="flex flex-col gap-5">
+                            <div className="flex flex-col gap-2">
+                                <label className="font-bold uppercase text-sm">Email</label>
+                                <input 
+                                    type="email" required
+                                    value={authData.email}
+                                    onChange={e => setAuthData({...authData, email: e.target.value})}
+                                    className="w-full p-3 brutal-border bg-base focus:bg-white focus:outline-none focus:ring-4 focus:ring-secondary/50 font-bold"
+                                />
+                            </div>
+                            <div className="flex flex-col gap-2">
+                                <label className="font-bold uppercase text-sm">Senha</label>
+                                <input 
+                                    type="password" required
+                                    value={authData.password}
+                                    onChange={e => setAuthData({...authData, password: e.target.value})}
+                                    className="w-full p-3 brutal-border bg-base focus:bg-white focus:outline-none focus:ring-4 focus:ring-secondary/50 font-bold"
+                                />
+                            </div>
+                            <button type="submit" className="bg-dark text-white brutal-border brutal-shadow-transition font-bold text-xl py-4 px-6 uppercase hover:bg-primary">
+                                {isAuthMode ? 'Entrar' : 'Registrar'}
+                            </button>
+                        </form>
+                        <button onClick={() => setIsAuthMode(!isAuthMode)} className="w-full mt-6 text-sm font-bold uppercase hover:underline">
+                            {isAuthMode ? 'Não tem conta? Cadastre-se' : 'Já tem conta? Entre'}
+                        </button>
+                    </div>
+                </div>
+            );
+
+            return (
+                <div className="max-w-6xl mx-auto px-4 py-8">
+                    <header className="bg-white brutal-border brutal-shadow mb-12 p-3 flex flex-col md:flex-row justify-between items-center gap-4">
+                        <div className="flex items-center gap-3 bg-accent px-4 py-2 brutal-border">
+                            <Icon name="zap" size={28} />
+                            <h1 className="text-2xl font-bold uppercase tracking-tight">NeoTASKS</h1>
+                        </div>
+                        <nav className="flex gap-2 w-full md:w-auto overflow-x-auto pb-2 md:pb-0">
+                            {['Tarefas', 'Análises', 'Calendário'].map(tab => (
+                                <button key={tab} onClick={() => setCurrentTab(tab)} className={`px-5 py-2 font-bold brutal-border brutal-shadow-transition uppercase text-sm whitespace-nowrap ${currentTab === tab ? 'bg-dark text-white' : 'bg-white'}`}>{tab}</button>
+                            ))}
+                            <button onClick={handleLogout} className="px-5 py-2 font-bold brutal-border brutal-shadow-transition bg-white hover:bg-primary hover:text-white uppercase text-sm flex items-center gap-2 ml-auto md:ml-4">
+                                <span>Sair</span>
+                                <Icon name="log-out" size={16} />
+                            </button>
+                        </nav>
+                    </header>
+
+                    {currentTab === 'Tarefas' && (
+                        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
+                            <div className="lg:col-span-1 flex flex-col gap-6">
+                                <button onClick={() => { setEditId(null); setIsFormOpen(true); }} className="w-full bg-secondary text-dark brutal-border shadow-brutal brutal-shadow-transition font-bold text-lg py-4 px-6 flex items-center justify-center gap-2 uppercase">
+                                    <Icon name="plus" size={24} />
+                                    <span>Nova Tarefa</span>
+                                </button>
+                                <div className="bg-white brutal-border p-5">
+                                    <h3 className="font-bold text-lg mb-4 uppercase">Status</h3>
+                                    <div className="flex flex-col gap-3">
+                                        {['Todas', 'Pendentes', 'Concluídas'].map(f => (
+                                            <button key={f} onClick={() => setFilter(f)} className={`py-2 px-4 text-left font-bold brutal-border uppercase transition-colors ${filter === f ? 'bg-accent text-dark' : 'bg-white hover:bg-gray-100'}`}>{f}</button>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="lg:col-span-3 flex flex-col gap-5">
+                                {filteredTasks.length === 0 ? (
+                                    <div className="bg-white brutal-border p-12 text-center shadow-brutal flex flex-col items-center">
+                                        <div className="bg-base rounded-full p-6 brutal-border mb-6"><Icon name="clipboard-list" size={48} /></div>
+                                        <h2 className="text-3xl font-bold uppercase mb-2">Sem tarefas</h2>
+                                        <p className="text-lg">Olá {session.user.email.split('@')[0]}!</p>
+                                    </div>
+                                ) : (
+                                    filteredTasks.map(task => (
+                                        <div key={task.id} className={`bg-white brutal-border p-5 shadow-brutal flex sm:flex-row flex-col gap-4 items-start sm:items-center transition-all ${task.completed ? 'task-completed opacity-50' : ''}`}>
+                                            <div className="cb-container self-start sm:self-center">
+                                                <input type="checkbox" className="cb-input" checked={task.completed} onChange={() => toggleTask(task.id, task.completed)} />
+                                            </div>
+                                            <div className="flex-1 min-w-0" onDoubleClick={() => editTask(task)}>
+                                                <h3 className={`text-xl font-bold break-words mb-2 ${task.completed ? 'line-through' : ''}`}>{task.title}</h3>
+                                                <div className="flex flex-wrap gap-2 text-xs font-bold uppercase">
+                                                    <span className={`px-2 py-1 brutal-border ${CATEGORIAS[task.category]?.color}`}>{CATEGORIAS[task.category]?.label}</span>
+                                                    <span className={`px-2 py-1 brutal-border ${PRIORIDADES[task.priority]?.color}`}>{PRIORIDADES[task.priority]?.label}</span>
+                                                    {task.date && <span className="px-2 py-1 bg-white brutal-border flex items-center gap-1"><Icon name="calendar" size={14} />{task.date.split('-').reverse().join('/')}</span>}
+                                                </div>
+                                            </div>
+                                            <div className="flex gap-2 self-end sm:self-center w-full sm:w-auto">
+                                                <button onClick={() => editTask(task)} className="p-2 bg-white brutal-border brutal-shadow-transition hover:bg-accent flex-1 sm:flex-none"><Icon name="pencil" size={20} /></button>
+                                                <button onClick={() => deleteTask(task.id)} className="p-2 bg-white text-primary brutal-border brutal-shadow-transition hover:bg-primary hover:text-white flex-1 sm:flex-none"><Icon name="trash-2" size={20} /></button>
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+                    )}
+                    
+                    {currentTab === 'Análises' && (
+                        <div className="flex flex-col gap-8">
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                <div className="bg-white brutal-border p-6 shadow-brutal flex flex-col items-center">
+                                    <h3 className="uppercase font-bold text-lg mb-2">Total</h3>
+                                    <span className="text-5xl font-black">{tasks.length}</span>
+                                </div>
+                                <div className="bg-primary text-white brutal-border p-6 shadow-brutal flex flex-col items-center">
+                                    <h3 className="uppercase font-bold text-lg mb-2">Feitas</h3>
+                                    <span className="text-5xl font-black">{tasks.filter(t => t.completed).length}</span>
+                                </div>
+                                <div className="bg-accent text-dark brutal-border p-6 shadow-brutal flex flex-col items-center">
+                                    <h3 className="uppercase font-bold text-lg mb-2">Faltam</h3>
+                                    <span className="text-5xl font-black">{tasks.filter(t => !t.completed).length}</span>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {currentTab === 'Calendário' && <CalendarView tasks={tasks} />}
+
+                    {isFormOpen && (
+                        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-dark/80 backdrop-blur-sm">
+                            <div className="bg-white brutal-border shadow-brutal w-full max-w-lg p-6">
+                                <div className="flex justify-between items-center mb-6">
+                                    <h2 className="text-2xl font-bold uppercase">{editId ? 'Editar' : 'Novo'}</h2>
+                                    <button onClick={() => setIsFormOpen(false)} className="p-2 brutal-border hover:bg-primary hover:text-white"><Icon name="x" size={24} /></button>
+                                </div>
+                                <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+                                    <div className="flex flex-col gap-2">
+                                        <label className="font-bold uppercase text-sm">Título</label>
+                                        <input type="text" required autoFocus value={formData.title} onChange={e => setFormData({...formData, title: e.target.value})} className="w-full p-3 brutal-border bg-base focus:bg-white focus:outline-none" />
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-5">
+                                        <div className="flex flex-col gap-2">
+                                            <label className="font-bold uppercase text-sm">Categoria</label>
+                                            <select value={formData.category} onChange={e => setFormData({...formData, category: e.target.value})} className="w-full p-3 brutal-border bg-base focus:bg-white focus:outline-none">
+                                                {Object.entries(CATEGORIAS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+                                            </select>
+                                        </div>
+                                        <div className="flex flex-col gap-2">
+                                            <label className="font-bold uppercase text-sm">Prioridade</label>
+                                            <select value={formData.priority} onChange={e => setFormData({...formData, priority: e.target.value})} className="w-full p-3 brutal-border bg-base focus:bg-white focus:outline-none">
+                                                {Object.entries(PRIORIDADES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div className="flex flex-col gap-2">
+                                        <label className="font-bold uppercase text-sm">Data</label>
+                                        <input type="date" value={formData.date} onChange={e => setFormData({...formData, date: e.target.value})} className="w-full p-3 brutal-border bg-base focus:bg-white focus:outline-none" />
+                                    </div>
+                                    <button type="submit" className="bg-dark text-white brutal-border brutal-shadow-transition font-bold text-xl py-4 px-6 uppercase hover:bg-primary">Salvar</button>
+                                </form>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
